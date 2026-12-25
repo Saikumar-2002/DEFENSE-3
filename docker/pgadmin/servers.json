@@ -1,0 +1,13 @@
+{
+  "Servers": {
+    "1": {
+      "Name": "Bharat Defence PostgreSQL",
+      "Group": "Servers",
+      "Host": "postgres",
+      "Port": 5432,
+      "MaintenanceDB": "bharat_defence",
+      "Username": "bharat_admin",
+      "SSLMode": "prefer"
+    }
+  }
+}

@@ -1,0 +1,442 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum BranchSlug {
+  ARMY
+  NAVY
+  AIR_FORCE
+}
+
+enum ContentStatus {
+  DRAFT
+  PENDING_REVIEW
+  PUBLISHED
+  ARCHIVED
+}
+
+enum MessageStatus {
+  UNREAD
+  IN_REVIEW
+  RESOLVED
+  ARCHIVED
+}
+
+enum AuditAction {
+  CREATE
+  UPDATE
+  DELETE
+  PUBLISH
+  UNPUBLISH
+  LOGIN
+  LOGOUT
+  LOGIN_FAILED
+  ROLE_CHANGE
+  SETTINGS_UPDATE
+}
+
+model User {
+  id           String    @id @default(uuid()) @db.Uuid
+  email        String    @unique
+  passwordHash String    @map("password_hash")
+  fullName     String    @map("full_name")
+  serviceTag   String?   @unique @map("service_tag")
+  avatarUrl    String?   @map("avatar_url")
+  isActive     Boolean   @default(true) @map("is_active")
+  lastLoginAt  DateTime? @map("last_login_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+  deletedAt    DateTime? @map("deleted_at")
+
+  userRoles     UserRole[]
+  sessions      UserSession[]
+  auditLogs     AuditLog[]
+  announcements Announcement[] @relation("AnnouncementAuthor")
+  equipment     EquipmentCatalogue[] @relation("EquipmentAuthor")
+
+  @@index([email])
+  @@index([deletedAt])
+  @@map("users")
+}
+
+model Role {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String   @unique
+  slug        String   @unique
+  description String?
+  isSystem    Boolean  @default(false) @map("is_system")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  userRoles       UserRole[]
+  rolePermissions RolePermission[]
+
+  @@map("roles")
+}
+
+model Permission {
+  id          String   @id @default(uuid()) @db.Uuid
+  key         String   @unique
+  module      String
+  description String?
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  rolePermissions RolePermission[]
+
+  @@index([module])
+  @@map("permissions")
+}
+
+model RolePermission {
+  id           String   @id @default(uuid()) @db.Uuid
+  roleId       String   @map("role_id") @db.Uuid
+  permissionId String   @map("permission_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@unique([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+model UserRole {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @map("user_id") @db.Uuid
+  roleId     String   @map("role_id") @db.Uuid
+  branchId   String?  @map("branch_id") @db.Uuid
+  assignedAt DateTime @default(now()) @map("assigned_at")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role   Role    @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  branch Branch? @relation(fields: [branchId], references: [id], onDelete: SetNull)
+
+  @@unique([userId, roleId])
+  @@index([branchId])
+  @@map("user_roles")
+}
+
+model UserSession {
+  id           String    @id @default(uuid()) @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  sessionToken String    @unique @map("session_token")
+  ipAddress    String?   @map("ip_address")
+  userAgent    String?   @map("user_agent")
+  expiresAt    DateTime  @map("expires_at")
+  revokedAt    DateTime? @map("revoked_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("user_sessions")
+}
+
+model Branch {
+  id             String     @id @default(uuid()) @db.Uuid
+  name           String     @unique
+  shortName      String     @map("short_name")
+  slug           String     @unique
+  code           BranchSlug @unique
+  motto          String
+  mottoEnglish   String     @map("motto_english")
+  headquarters   String
+  foundedDate    String     @map("founded_date")
+  description    String
+  overview       String
+  heritageText   String     @map("heritage_text")
+  orgSummary     String     @map("org_summary")
+  themePrimary   String     @map("theme_primary")
+  themeAccent    String     @map("theme_accent")
+  heroImageUrl   String     @map("hero_image_url")
+  emblemIcon     String     @map("emblem_icon")
+  personnelEst   String     @map("personnel_est")
+  commandsCount  Int        @default(0) @map("commands_count")
+  basesSummary   String     @map("bases_summary")
+  isPublished    Boolean    @default(true) @map("is_published")
+  sortOrder      Int        @default(0) @map("sort_order")
+  createdAt      DateTime   @default(now()) @map("created_at")
+  updatedAt      DateTime   @updatedAt @map("updated_at")
+  deletedAt      DateTime?  @map("deleted_at")
+
+  userRoles           UserRole[]
+  categories          BranchCategory[]
+  personnelCategories PersonnelCategory[]
+  ranks               Rank[]
+  equipmentCategories EquipmentCategory[]
+  equipment           EquipmentCatalogue[]
+  announcements       Announcement[]
+  galleryItems        GalleryItem[]
+  trainingPrograms    TrainingProgram[]
+
+  @@index([slug])
+  @@index([deletedAt])
+  @@map("branches")
+}
+
+model BranchCategory {
+  id          String   @id @default(uuid()) @db.Uuid
+  branchId    String   @map("branch_id") @db.Uuid
+  name        String
+  slug        String
+  sectionType String   @map("section_type")
+  summary     String
+  details     String
+  imageUrl    String?  @map("image_url")
+  sortOrder   Int      @default(0) @map("sort_order")
+  isPublished Boolean  @default(true) @map("is_published")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  @@unique([branchId, slug])
+  @@index([branchId, sectionType])
+  @@map("branch_categories")
+}
+
+model PersonnelCategory {
+  id          String   @id @default(uuid()) @db.Uuid
+  branchId    String   @map("branch_id") @db.Uuid
+  name        String
+  slug        String
+  description String
+  entryPaths  String   @map("entry_paths")
+  roleSummary String   @map("role_summary")
+  approxShare Int      @default(0) @map("approx_share")
+  sortOrder   Int      @default(0) @map("sort_order")
+  isPublished Boolean  @default(true) @map("is_published")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  ranks  Rank[]
+
+  @@unique([branchId, slug])
+  @@index([branchId])
+  @@map("personnel_categories")
+}
+
+model Rank {
+  id                  String   @id @default(uuid()) @db.Uuid
+  branchId            String   @map("branch_id") @db.Uuid
+  personnelCategoryId String   @map("personnel_category_id") @db.Uuid
+  title               String
+  abbreviation        String
+  rankLevel           Int      @map("rank_level")
+  insigniaDescription String   @map("insignia_description")
+  equivalentNote      String?  @map("equivalent_note")
+  isCommissioned      Boolean  @default(false) @map("is_commissioned")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  branch            Branch            @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  personnelCategory PersonnelCategory @relation(fields: [personnelCategoryId], references: [id], onDelete: Cascade)
+
+  @@unique([branchId, title])
+  @@index([branchId, rankLevel])
+  @@map("ranks")
+}
+
+model EquipmentCategory {
+  id          String   @id @default(uuid()) @db.Uuid
+  branchId    String   @map("branch_id") @db.Uuid
+  name        String
+  slug        String
+  description String
+  imageUrl    String?  @map("image_url")
+  sortOrder   Int      @default(0) @map("sort_order")
+  isPublished Boolean  @default(true) @map("is_published")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  branch    Branch               @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  equipment EquipmentCatalogue[]
+
+  @@unique([branchId, slug])
+  @@index([branchId])
+  @@map("equipment_categories")
+}
+
+model EquipmentCatalogue {
+  id               String        @id @default(uuid()) @db.Uuid
+  branchId         String        @map("branch_id") @db.Uuid
+  categoryId       String        @map("category_id") @db.Uuid
+  authorId         String?       @map("author_id") @db.Uuid
+  name             String
+  slug             String        @unique
+  designation      String
+  originCountry    String        @map("origin_country")
+  manufacturer     String
+  inductedYear     Int?          @map("inducted_year")
+  serviceStatus    String        @default("In Service (Public Record)") @map("service_status")
+  summary          String
+  description      String
+  specifications   Json
+  imageUrl         String        @map("image_url")
+  isFeatured       Boolean       @default(false) @map("is_featured")
+  status           ContentStatus @default(PUBLISHED)
+  createdAt        DateTime      @default(now()) @map("created_at")
+  updatedAt        DateTime      @updatedAt @map("updated_at")
+  deletedAt        DateTime?     @map("deleted_at")
+
+  branch   Branch            @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  category EquipmentCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  author   User?             @relation("EquipmentAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+
+  @@index([branchId, categoryId])
+  @@index([status, deletedAt])
+  @@index([name])
+  @@map("equipment_catalogue")
+}
+
+model Announcement {
+  id          String        @id @default(uuid()) @db.Uuid
+  branchId    String?       @map("branch_id") @db.Uuid
+  authorId    String?       @map("author_id") @db.Uuid
+  title       String
+  slug        String        @unique
+  category    String        @default("Public Release")
+  summary     String
+  content     String
+  imageUrl    String?       @map("image_url")
+  priority    String        @default("STANDARD")
+  status      ContentStatus @default(PUBLISHED)
+  publishedAt DateTime?     @map("published_at")
+  createdAt   DateTime      @default(now()) @map("created_at")
+  updatedAt   DateTime      @updatedAt @map("updated_at")
+  deletedAt   DateTime?     @map("deleted_at")
+
+  branch Branch? @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  author User?   @relation("AnnouncementAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+
+  @@index([branchId, status])
+  @@index([publishedAt])
+  @@index([deletedAt])
+  @@map("announcements")
+}
+
+model GalleryCategory {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String   @unique
+  slug        String   @unique
+  description String?
+  sortOrder   Int      @default(0) @map("sort_order")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  items GalleryItem[]
+
+  @@map("gallery_categories")
+}
+
+model GalleryItem {
+  id          String        @id @default(uuid()) @db.Uuid
+  branchId    String?       @map("branch_id") @db.Uuid
+  categoryId  String        @map("category_id") @db.Uuid
+  title       String
+  slug        String        @unique
+  caption     String
+  imageUrl    String        @map("image_url")
+  credit      String        @default("Bharat Defence Public Archive (Demo)")
+  capturedOn  DateTime?     @map("captured_on")
+  isFeatured  Boolean       @default(false) @map("is_featured")
+  status      ContentStatus @default(PUBLISHED)
+  createdAt   DateTime      @default(now()) @map("created_at")
+  updatedAt   DateTime      @updatedAt @map("updated_at")
+  deletedAt   DateTime?     @map("deleted_at")
+
+  branch   Branch?         @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  category GalleryCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+
+  @@index([branchId, categoryId])
+  @@index([status, deletedAt])
+  @@map("gallery")
+}
+
+model TrainingProgram {
+  id            String   @id @default(uuid()) @db.Uuid
+  branchId      String   @map("branch_id") @db.Uuid
+  institution   String
+  location      String
+  programName   String   @map("program_name")
+  slug          String   @unique
+  category      String
+  duration      String
+  description   String
+  establishedYr Int?     @map("established_yr")
+  isPublished   Boolean  @default(true) @map("is_published")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+  deletedAt     DateTime? @map("deleted_at")
+
+  branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  @@index([branchId])
+  @@index([deletedAt])
+  @@map("training_programs")
+}
+
+model ContactMessage {
+  id          String        @id @default(uuid()) @db.Uuid
+  fullName    String        @map("full_name")
+  email       String
+  organization String?
+  branchTopic String?       @map("branch_topic")
+  subject     String
+  message     String
+  status      MessageStatus @default(UNREAD)
+  adminNotes  String?       @map("admin_notes")
+  createdAt   DateTime      @default(now()) @map("created_at")
+  updatedAt   DateTime      @updatedAt @map("updated_at")
+  deletedAt   DateTime?     @map("deleted_at")
+
+  @@index([status, createdAt])
+  @@index([deletedAt])
+  @@map("contact_messages")
+}
+
+model AuditLog {
+  id         String      @id @default(uuid()) @db.Uuid
+  userId     String?     @map("user_id") @db.Uuid
+  actorEmail String?     @map("actor_email")
+  action     AuditAction
+  entityType String      @map("entity_type")
+  entityId   String?     @map("entity_id")
+  summary    String
+  metadata   Json?
+  ipAddress  String?     @map("ip_address")
+  createdAt  DateTime    @default(now()) @map("created_at")
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([entityType, entityId])
+  @@index([action])
+  @@map("audit_logs")
+}
+
+model SystemSetting {
+  id          String   @id @default(uuid()) @db.Uuid
+  key         String   @unique
+  value       String
+  group       String   @default("general")
+  label       String
+  description String?
+  updatedAt   DateTime @updatedAt @map("updated_at")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@index([group])
+  @@map("system_settings")
+}
